@@ -32,7 +32,6 @@ from typing import Any
 import yaml
 
 from spectral_galerkin_heat.core.parameters import SimulationContext
-from spectral_galerkin_heat.io_utils.slices import generate_plots
 from spectral_galerkin_heat.runner import StandaloneHeatRunner
 from spectral_galerkin_heat.solvers import build_solver
 
@@ -46,6 +45,21 @@ def load_config(path: str) -> dict[str, Any]:
         raise FileNotFoundError(f"Config file not found: {path}")
     with open(path) as f:
         return yaml.safe_load(f)
+
+
+def render_final_slices(workflow, context, config) -> None:
+    """Render the slice images of the final step into ``<run_dir>/slices/``.
+
+    Uses the run's own IO manager. Renders the planes of ``io.slice_planes``.
+    """
+    planes = (config.get("io") or {}).get("slice_planes")
+    if not planes:
+        logger.warning("No io.slice_planes configured; nothing to render.")
+        return
+    workflow.io_manager.save_step(
+        context.num.t_end, context.num.n_steps, workflow.heat_solver.state,
+        context.laser_path, output_type="slices", slice_planes=planes,
+    )
 
 def main():
     parser = argparse.ArgumentParser(description="spectral_galerkin_heat: Spectral Heat Equation Solver")
@@ -139,11 +153,9 @@ def main():
 
     # 5. Post-Processing / Visualization
     viz_cfg = config.get('post_processing', {})
-    
-    
-    # Note: with the default IO settings, save_step already writes profiles and
-    # slices during the run, so this pass re-renders data that is already on
-    # disk. It is kept because it also works on a run whose IO was disabled.
+
+    # Renders the slice images of the final step. With 'slices' in io.at_end
+    # the run already wrote them; this pass also covers a run without it.
     should_visualize = viz_cfg.get('auto_visualize', False)
     if args.viz:
         should_visualize = True
@@ -151,25 +163,14 @@ def main():
         should_visualize = False
 
     if should_visualize:
-        logger.info("Starting Visualization...")
-        
         if run_dir and os.path.exists(run_dir):
-            logger.info(f"Visualizing results from: {run_dir}")
-            
+            logger.info(f"Rendering final slices into: {run_dir}")
             try:
-                 # Passing the specific run directory to generate_plots.
-                 # The visualization tool should now load data using the loader utils
-                 # or scan the profiles/ folder within run_dir.
-                 generate_plots(
-                     run_dir=run_dir,
-                     show_ui=viz_cfg.get('show_gui', True),
-                     save_images=viz_cfg.get('save_images', True),
-                     output_dir=run_dir
-                 )
+                render_final_slices(workflow, context, config)
             except Exception as e:
-                 logger.error(f"Visualization failed: {e!s}")
+                logger.error(f"Visualization failed: {e!s}")
         else:
-             logger.warning("Output directory not found or IOManager not active. Visualization skipped.")
+            logger.warning("Output directory not found or IOManager not active. Visualization skipped.")
 
     return run_dir
 

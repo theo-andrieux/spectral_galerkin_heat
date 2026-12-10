@@ -155,9 +155,8 @@ Results go to `out/<run_tag>/<strategy>/`, or to the folder given with `--out`:
 - `island_025.xmf` to `island_100.xmf`: the top-surface temperature after 25, 50, 75 and 100
   islands, readable in ParaView.
 
-The log, `out/<run_tag>/smartscan.log`, prints the mean $R$ of each strategy at its end. These
-simulations were initially run on a Quadro RTX 5000: the linear case took about 17 min and the
-nonlinear case about 16 h.
+The log, `out/<run_tag>/smartscan.log`, prints the mean $R$ of each strategy at its end. The paper
+reports 36.7 min for the linear case and 15.3 h for the nonlinear case, on the same hardware.
 
 ### Scan paths
 

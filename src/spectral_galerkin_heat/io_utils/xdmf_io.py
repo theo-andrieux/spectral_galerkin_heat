@@ -42,6 +42,11 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 
+def _float_precision(arr) -> int:
+    """XDMF ``Precision`` of a float array as written to HDF5: 8 for float64, else 4."""
+    return 8 if np.asarray(arr).dtype.itemsize >= 8 else 4
+
+
 # ---------------------------------------------------------------------------
 #  Data structures
 # ---------------------------------------------------------------------------
@@ -111,6 +116,7 @@ class XdmfBuilder:
         step: int | None = None,
         precision: int = 4,
         parent: ET.Element | None = None,
+        coord_precision: int | None = None,
     ) -> ET.Element:
         """Add a structured 3DRectMesh grid to the XDMF document.
 
@@ -131,7 +137,11 @@ class XdmfBuilder:
         step : int, optional
             Step number for this grid
         precision : int
-            Float precision (4 for float32, 8 for float64)
+            Float precision of the attribute datasets (4 for float32, 8 for
+            float64)
+        coord_precision : int, optional
+            Float precision of the coordinate datasets, if it differs from
+            ``precision`` (defaults to ``precision``)
 
         Returns
         -------
@@ -139,6 +149,8 @@ class XdmfBuilder:
             The created Grid element
         """
         nz, ny, nx = dims
+        if coord_precision is None:
+            coord_precision = precision
 
         # Create Grid element with optional time/step
         grid_attribs = {"Name": name, "GridType": "Uniform"}
@@ -166,7 +178,7 @@ class XdmfBuilder:
                 dimensions=str(size),
                 h5_ref=h5_ref,
                 dataset=coord_name,
-                precision=precision,
+                precision=coord_precision,
             )
 
         # Attributes
@@ -481,7 +493,16 @@ def load_xdmf(xdmf_path: Path, attr_name: str | None = None) -> FieldData:
         Name of the Attribute to load (e.g. ``"temperature"``).
         If *None*, the first ``<Attribute>`` element found is used.
         Also used to select among multiple temporal collections.
+
+    Raises
+    ------
+    TypeError
+        If *xdmf_path* is not a :class:`pathlib.Path`.
     """
+    if not isinstance(xdmf_path, Path):
+        raise TypeError(
+            f"load_xdmf expects a pathlib.Path, got {type(xdmf_path).__name__}."
+        )
     tree = ET.parse(xdmf_path)
     root = tree.getroot()
     # Handle namespace - strip it if present
@@ -614,7 +635,8 @@ def write_structured_fields(
             if step is not None:
                 dset.attrs["step"] = step
 
-    # Build XDMF using ElementTree
+    # Build XDMF using ElementTree. Declare the precision actually stored, so
+    # readers that trust the XDMF header do not misread float64 data.
     builder = XdmfBuilder(version="2.0")
     builder.add_structured_grid(
         name="Mesh",
@@ -623,6 +645,8 @@ def write_structured_fields(
         attributes={name: name for name in fields},
         time=time,
         step=step,
+        precision=_float_precision(first_field),
+        coord_precision=_float_precision(x),
     )
     builder.write(xmf_path)
 

@@ -30,10 +30,10 @@ plt.rcParams.update({
     "ytick.labelsize": 18,
 })
 
-STYLE = {"FE": dict(marker="s", label=r"\textbf{FE}"),
-         "SG": dict(marker="^", label=r"\textbf{SG}")}
-LINE = dict(color="k", linestyle="-", linewidth=3.0, markersize=11,
-            fillstyle="none", markeredgewidth=1.8)
+STYLE = {"FE": {"marker": "s", "label": r"\textbf{FE}"},
+         "SG": {"marker": "^", "label": r"\textbf{SG}"}}
+LINE = {"color": "k", "linestyle": "-", "linewidth": 3.0, "markersize": 11,
+        "fillstyle": "none", "markeredgewidth": 1.8}
 
 
 def read_csv(path):
@@ -45,7 +45,7 @@ def log_axis(axis):
     axis.set_major_locator(LogLocator(base=10, subs=(1.0,)))
     axis.set_minor_locator(LogLocator(base=10, subs=np.arange(2, 10)))
     axis.set_major_formatter(FuncFormatter(
-        lambda v, _: rf"$10^{{{int(round(np.log10(v)))}}}$" if v > 0 else ""))
+        lambda v, _: rf"$10^{{{round(float(np.log10(v)))}}}$" if v > 0 else ""))
     axis.set_minor_formatter(NullFormatter())
 
 
@@ -87,13 +87,13 @@ def main():
 
     o_fe, o_sg = np.argsort(fe_dof), np.argsort(sg_dof)
     fe_series = [("FE", fe_dof[o_fe], fe_rt[o_fe])] if fe else []
-    figure(fe_series + [("SG", sg_dof[o_sg], sg_time[o_sg])],
+    figure([*fe_series, ("SG", sg_dof[o_sg], sg_time[o_sg])],
            r"\textbf{Degrees of Freedom (DoF)}", fig_dir / "runtime_vs_dof.pdf")
 
     fe_err.sort(key=lambda p: p[1])
     sg_err.sort(key=lambda p: p[1])
-    fe_series = [("FE", *map(np.array, zip(*fe_err)))] if fe_err else []
-    figure(fe_series + [("SG", *map(np.array, zip(*sg_err)))],
+    fe_series = [("FE", *map(np.array, zip(*fe_err, strict=True)))] if fe_err else []
+    figure([*fe_series, ("SG", *map(np.array, zip(*sg_err, strict=True)))],
            r"$\bm{L^2}$ \textbf{Relative Error (vs finest) (\%)}", fig_dir / "runtime_vs_error.pdf")
 
 

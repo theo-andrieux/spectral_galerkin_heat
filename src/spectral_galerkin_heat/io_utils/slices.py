@@ -75,6 +75,28 @@ def _load_data(xdmf_path):
 # 2. INTERPOLATION
 # ==========================================
 
+# Points outside the data box by less than this fraction of the box extent
+# (per axis) are counted onto its boundary before interpolating.
+_SNAP_REL_TOL = 1e-6
+
+
+def _snap_to_bounds(points, lower_bounds, upper_bounds, relative_tolerance=_SNAP_REL_TOL):
+    """Snap points lying a rounding error outside the data box onto its boundary.
+
+    A cut taken exactly on a domain face (e.g. the top surface z = Lz) can fall
+    outside the stored coordinates (float32 files, or ``n * (L / n) <
+    L``), which the interpolators report as no data (NaN). Points further out
+    than ``relative_tolerance`` times the box extent are left alone.
+    """
+    lower_bounds = np.asarray(lower_bounds, dtype=np.float64)
+    upper_bounds = np.asarray(upper_bounds, dtype=np.float64)
+    tolerance = relative_tolerance * (upper_bounds - lower_bounds)
+    within_tolerance = ((points >= lower_bounds - tolerance)
+                        & (points <= upper_bounds + tolerance))
+    snapped = np.clip(points, lower_bounds, upper_bounds)
+    return np.where(within_tolerance, snapped, points)
+
+
 _PLANE_LABELS = {
     "z": ("X (m)", "Y (m)", "x", "y"),
     "y": ("X (m)", "Z (m)", "x", "z"),
@@ -166,7 +188,9 @@ def _get_slice(data, normal, center, width, height, reverse_axes=(), resolution=
         
         # RGI expects query points in (z, y, x) order
         rgi_query = np.column_stack((query_points[:,2], query_points[:,1], query_points[:,0]))
-        
+        axes = (data['z'], data['y'], data['x'])
+        rgi_query = _snap_to_bounds(rgi_query, [a.min() for a in axes], [a.max() for a in axes])
+
         rgi = RegularGridInterpolator((data['z'], data['y'], data['x']), data['T'], 
                                       method=method, bounds_error=False, fill_value=np.nan)
         slice_vals = rgi(rgi_query)
@@ -174,7 +198,9 @@ def _get_slice(data, normal, center, width, height, reverse_axes=(), resolution=
     else: # Unstructured
         points = data['xyz'] # (N, 3)
         values = data['T']   # (N,)
-        
+        # Same rounding guard, against the mesh bounding box (the cuboid domain).
+        query_points = _snap_to_bounds(query_points, points.min(axis=0), points.max(axis=0))
+
         # --- OPTIMIZATION START ---
         # Filter points to only those near the query slice to speed up 'griddata'
         # Calculate bounding box of query slice

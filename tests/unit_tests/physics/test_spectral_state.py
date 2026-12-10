@@ -63,3 +63,21 @@ def test_K_axis_ordering_uses_zyx():
     g = _geom(Lx=4e-3, Lz=1e-3)
     K, _ = precompute_K_KK(_mat(), _num(), g, np)
     assert K[1, 0, 0] != K[0, 0, 1]
+
+
+@pytest.mark.parametrize("Lz, nz", [(0.12e-3, 24), (0.2e-3, 40), (0.5e-3, 24), (5e-5, 100)])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_reconstruction_nodes_end_exactly_on_the_faces(Lz, nz, dtype):
+    # Regression: node coordinates were arange(n+1)*d cast to the solver dtype,
+    # so the top node could round a few picometres inside the domain and a cut
+    # at the surface (z = Lz) fell outside the saved grid. They are now float64
+    # with exact end points, whatever the solver precision.
+    g = _geom(nz=nz, Lz=Lz)
+    grid = SpectralGrid(g, np, dtype=dtype)
+    grid.prepare_full_reconstruction(g)
+    for coords, n, L in zip(grid.coords_rec, g.n, g.size, strict=True):
+        assert coords.dtype == np.float64
+        assert coords.size == n + 1
+        assert coords[0] == 0.0 and coords[-1] == L
+    # The reconstruction bases keep the solver precision.
+    assert all(B.dtype == dtype for B in grid.B_recon)

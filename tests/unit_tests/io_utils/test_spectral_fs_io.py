@@ -177,3 +177,24 @@ def test_profiles_roundtrip_through_loader(tmp_path, monkeypatch, tiny_context, 
     assert res.list_steps() == [0]
     coords, temps = res.get_profile(0, "x")
     assert len(coords) == len(temps) > 0
+
+
+def _precisions(xmf_path):
+    import xml.etree.ElementTree as ET
+    root = ET.parse(xmf_path).getroot()
+    geo = [d.get("Precision") for d in root.iter("Geometry") for d in d.iter("DataItem")]
+    att = [d.get("Precision") for d in root.iter("Attribute") for d in d.iter("DataItem")]
+    return geo, att
+
+
+def test_save_field_xdmf_declares_the_stored_precisions(tmp_path):
+    # Regression: Precision="4" was written for every dataset, also for float64
+    # data. Coordinates are float64 now; the field keeps the solver precision.
+    coords = tuple(np.linspace(0.0, 1e-3, n) for n in (5, 4, 3))
+    for dtype, expected in ((np.float32, "4"), (np.float64, "8")):
+        base = tmp_path / f"f_{expected}"
+        field = np.zeros((3, 4, 5), dtype=dtype)
+        info = _save_field_to_hdf5(str(base), field, coords, value_name="temperature")
+        geo, att = _precisions(f"{base}.xmf")
+        assert geo == ["8", "8", "8"] and att == [expected]
+        assert info["precision"] == int(expected) and info["coord_precision"] == 8

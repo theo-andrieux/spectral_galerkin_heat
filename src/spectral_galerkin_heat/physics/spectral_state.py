@@ -154,10 +154,13 @@ class SpectralGrid:
 
         nx, ny, nz = geom.n
         Lx, Ly, Lz = geom.size
-        dx, dy, dz = geom.d
 
-        self.coords_rec = [((np.arange(n + 1)) * d).astype(self.dtype)
-                           for n, d in zip((nx, ny, nz), (dx, dy, dz), strict=True)]
+        # Node coordinates in float64 with exact end points (last node == L),
+        # whatever the solver precision. With arange(n+1)*d cast to float32 the
+        # top node could land a few picometres inside the domain, so a cut taken
+        # at the surface (z = Lz) fell outside the saved grid.
+        self.coords_rec = [np.linspace(0.0, L, n + 1)
+                           for n, L in zip((nx, ny, nz), (Lx, Ly, Lz), strict=True)]
         C_host = [_asnumpy(self.C[a]) for a in range(3)]
         self.B_recon = [(C_host[a][:, None] * np.cos(np.pi * np.arange(n)[:, None] * self.coords_rec[a][None, :] / L)).astype(self.dtype)
                         for a, (n, L) in enumerate(zip((nx, ny, nz), (Lx, Ly, Lz), strict=True))]

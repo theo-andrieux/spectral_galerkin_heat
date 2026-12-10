@@ -596,7 +596,7 @@ def compare(
 
     Parameters
     ----------
-    path_a, path_b : str
+    path_a, path_b : Path
         Paths to XDMF files. File A is treated as the reference.
     attr_a, attr_b : str, optional
         Attribute names to load from each file.

@@ -450,7 +450,9 @@ class LocalFSIOManager:
                 attributes={info['value_name']: info['value_name']},
                 time=info['time'],
                 step=info['step'],
-                parent=collection
+                parent=collection,
+                precision=info.get('precision', 4),
+                coord_precision=info.get('coord_precision'),
             )
             
         builder.write(out_path)
@@ -464,7 +466,7 @@ class LocalFSIOManager:
 
 def _save_field_to_hdf5(filename_base, field, grid_coords, value_name="Field", verbose=False, t=None, step=None):
     """Serialize a 3D scalar field, on a uniform domain, to HDF5 with an accompanying XDMF wrapper. Adds time and step to XMF metadata and filenames."""
-    from .xdmf_io import XdmfBuilder
+    from .xdmf_io import XdmfBuilder, _float_precision
 
     h5_name = f"{filename_base}.h5"
     xmf_name = f"{filename_base}.xmf"
@@ -495,7 +497,10 @@ def _save_field_to_hdf5(filename_base, field, grid_coords, value_name="Field", v
         if step is not None:
             dset.attrs['step'] = step
 
-    # Build XDMF using ElementTree via XdmfBuilder
+    # Build XDMF using ElementTree via XdmfBuilder. Declare the precision
+    # actually stored: float64 coordinates, and the field in solver precision.
+    precision = _float_precision(field)
+    coord_precision = _float_precision(x_coords)
     builder = XdmfBuilder(version="2.0")
     builder.add_structured_grid(
         name="Mesh",
@@ -504,6 +509,8 @@ def _save_field_to_hdf5(filename_base, field, grid_coords, value_name="Field", v
         attributes={value_name: value_name},
         time=t,
         step=step,
+        precision=precision,
+        coord_precision=coord_precision,
     )
     builder.write(xmf_name)
 
@@ -515,5 +522,7 @@ def _save_field_to_hdf5(filename_base, field, grid_coords, value_name="Field", v
         'step': step,
         'dims': (nz, ny, nx),
         'h5_ref': h5_ref,
-        'value_name': value_name
+        'value_name': value_name,
+        'precision': precision,
+        'coord_precision': coord_precision,
     }

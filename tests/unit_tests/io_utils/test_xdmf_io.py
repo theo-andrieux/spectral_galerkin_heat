@@ -86,3 +86,28 @@ class TestWriteReadRoundtrip:
             np.testing.assert_allclose(loaded.y, y, rtol=1e-5)
             np.testing.assert_allclose(loaded.z, z, rtol=1e-5)
             np.testing.assert_allclose(loaded.T, field, rtol=1e-5)
+
+
+class TestPrecision:
+    """XDMF headers match the stored dtypes; load_xdmf requires a Path."""
+
+    def test_write_structured_fields_declares_float64(self, tmp_path):
+        base = tmp_path / "f64"
+        x = np.linspace(0, 1, 4)
+        field = np.zeros((2, 3, 4), dtype=np.float64)
+        write_structured_fields(base, {"T": field}, x, np.linspace(0, 1, 3), np.linspace(0, 1, 2))
+        root = ET.parse(base.with_suffix(".xmf")).getroot()
+        assert {d.get("Precision") for d in root.iter("DataItem")} == {"8"}
+
+    def test_coord_precision_can_differ_from_attribute_precision(self):
+        builder = XdmfBuilder(version="2.0")
+        grid = builder.add_structured_grid("Mesh", (2, 3, 4), "f.h5",
+                                           attributes={"T": "T"}, precision=4, coord_precision=8)
+        geo = [d.get("Precision") for d in grid.find("Geometry")]
+        att = grid.find("Attribute").find("DataItem").get("Precision")
+        assert geo == ["8", "8", "8"] and att == "4"
+
+    def test_load_xdmf_rejects_a_string_path(self):
+        import pytest
+        with pytest.raises(TypeError, match=r"expects a pathlib\.Path"):
+            load_xdmf("field.xmf")
